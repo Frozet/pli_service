@@ -66,3 +66,21 @@ def postgres(monkeypatch):
         with owner.cursor() as cursor:
             cursor.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
         owner.close()
+
+
+@pytest.fixture
+def branch_scheme():
+    return {
+        "wells": [
+            {"id": 1, "name": "КК1", "x": 460, "y": 360, "automatic": True},
+            {"id": 2, "name": "КК2", "x": 200, "y": 160, "automatic": True},
+            {"id": 3, "name": "Колодец у дома", "x": 850, "y": 260, "automatic": False},
+            {"id": 4, "name": "КК4", "x": 630, "y": 550, "automatic": True},
+        ],
+        "spans": [
+            {"id": 1, "start": 1, "end": 2, "length": "10", "flow": "по течению", "slope": "отличный"},
+            {"id": 2, "start": 1, "end": 3, "length": "12.5", "flow": "против течения", "slope": "в норме"},
+            {"id": 3, "start": 1, "end": 4, "length": "10", "flow": "по течению", "slope": "в контруклоне"},
+        ],
+        "defects": [{"id": 1, "span": 2, "distance": "3.2", "description": "Смещение"}],
+    }

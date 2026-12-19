@@ -1,0 +1,27 @@
+{% macro spans_text(pipe_type, spans, scheme) %}
+  {% for first, flow, slope, length, last in spans %}
+    {% if not loop.first %}; {% endif %}
+    из {{ first if scheme else (pipe_type ~ ' ' ~ first) }} {{ flow }}, уклон {{ slope }},
+    {{ length | metres }} м до {{ last if scheme else (pipe_type ~ ' ' ~ last) }}
+  {% else %}
+    {{ scheme.wells | join(', ') if scheme else 'Нет данных о пролётах' }}
+  {% endfor %}
+{% endmacro %}
+
+{% macro problems_text(defects, scheme) %}
+  {% if scheme %}
+    {% for item in scheme.problems %}
+      {% if not loop.first %}; {% endif %}
+      {{ loop.index }}. {{ item.description }} ({{ item.start }} → {{ item.end }}, {{ item.distance | metres }} м от {{ item.start }})
+    {% else %}
+      Проблем не обнаружено
+    {% endfor %}
+  {% else %}
+    {% for description, distance in defects %}
+      {% if not loop.first %}; {% endif %}
+      {{ description }} на расстоянии {{ distance | metres }} м
+    {% else %}
+      Проблем не обнаружено
+    {% endfor %}
+  {% endif %}
+{% endmacro %}

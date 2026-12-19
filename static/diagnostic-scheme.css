@@ -1,0 +1,131 @@
+.scheme-scroll {
+    overflow: auto;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .5rem;
+}
+
+.scheme-board {
+    position: relative;
+    min-width: 600px;
+    isolation: isolate;
+    background: radial-gradient(circle, #c8d6e5 1px, transparent 1px) #f7fafc;
+    background-size: 20px 20px;
+}
+
+#scheme-field {
+    display: block;
+    width: 100%;
+    touch-action: none;
+    cursor: crosshair;
+}
+
+.scheme-controls {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.scheme-control {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: .2rem;
+    color: #172f49;
+}
+
+.scheme-control input {
+    width: 5.3rem;
+    padding: .12rem .25rem;
+    line-height: 1.2;
+    border: 1px solid #8499af;
+    border-radius: .25rem;
+    background: #fff;
+    color: #172f49;
+    font-size: .82rem;
+}
+
+.scheme-name input {
+    width: 7rem;
+    text-align: center;
+}
+
+.scheme-name input[readonly] {
+    background: #f7fafc;
+    border-color: transparent;
+    font-weight: 600;
+    cursor: text;
+    text-overflow: ellipsis;
+}
+
+.scheme-arrow {
+    width: 1.9rem;
+    height: 1.9rem;
+    border: 1px solid #bad2ea;
+    border-radius: .25rem;
+    background: #fff;
+    color: #1464c4;
+    font-size: 1.25rem;
+    line-height: 1;
+}
+
+.scheme-arrow span {
+    display: inline-block;
+}
+
+.scheme-target {
+    cursor: pointer;
+}
+
+.scheme-well {
+    cursor: grab;
+}
+
+.scheme-target:focus-visible {
+    outline: none;
+    stroke: #172f49;
+    stroke-width: 3px;
+}
+
+.scheme-menu {
+    position: absolute;
+    z-index: 1;
+    display: grid;
+    min-width: 10rem;
+    padding: .25rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: .4rem;
+    background: var(--bs-body-bg);
+    box-shadow: 0 .25rem 1rem #0002;
+}
+
+.scheme-menu button {
+    text-align: left;
+}
+
+.scheme-menu[hidden] {
+    display: none;
+}
+
+.scheme-marker-label {
+    pointer-events: none;
+    fill: #a71c24;
+    paint-order: stroke;
+    stroke: white;
+    stroke-width: 4px;
+    font: bold 15px system-ui, sans-serif;
+}
+
+.scheme-placing .scheme-control {
+    pointer-events: none;
+    opacity: .8;
+}
+
+.scheme-swatch {
+    display: inline-block;
+    width: .75rem;
+    height: .75rem;
+    margin-right: .4rem;
+    border-radius: 50%;
+}

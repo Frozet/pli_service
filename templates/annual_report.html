@@ -1,3 +1,4 @@
+{% from "_diagnostic_summary.html" import spans_text, problems_text %}
 <!doctype html>
 <html lang="en">
   <head>
@@ -70,20 +71,8 @@
                     <!-- Результат диагностики -->
                     <td>
                         <span class={% if diagnostic['diagnostic_type'] == 'Найден колодец' %}"green-text"{% elif diagnostic['diagnostic_type'] == 'Приемка' %}"purple-text"{% else %}"diagnosis-result"{% endif %}>Диагностика проведена:
-                        {% for wells_firsts, flows, slope_between_wells, distances_between_wells, wells_seconds in diagnostic['count_of_well'] %}
-                        {% if not loop.first %}, {% endif %}
-                        из {{ diagnostic['type'] }} {{ wells_firsts }} {{ flows }}, уклон {{ slope_between_wells }}, на расстояние {{ distances_between_wells | metres }} м до {{ diagnostic['type'] }} {{ wells_seconds }}
-                        {% endfor %}. 
-                        
-                        Обнаружено:
-                        {% if diagnostic['problems'] %}
-                        {% for problem, distance in diagnostic['problems'] %}
-                            {% if not loop.first %}, {% endif %}
-                            {{ problem }} на расстоянии {{ distance | metres }} м
-                        {% endfor %}
-                        {% else %}
-                        Проблем не обнаружено
-                        {% endif %}</span>
+                        {{ spans_text(diagnostic.type, diagnostic.count_of_well, diagnostic.scheme_summary) }}.
+                        Обнаружено: {{ problems_text(diagnostic.problems, diagnostic.scheme_summary) }}</span>
                         {% if diagnostic.needs_review %}<div>Требуется сверка данных</div>{% endif %}
                     </td>
                 </tr>

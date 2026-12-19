@@ -10,7 +10,7 @@ from pypdf import PdfWriter
 import createdb
 from database import Database
 from security import password_hasher
-from tests.test_diagnostics import sample_png
+from tests.test_diagnostics import sample_png, scheme_from_html
 
 PASSWORD = "example-password-long"
 
@@ -111,7 +111,9 @@ def test_edit_roundtrip_and_upload_rollback(installed, diagnostic_form_data, mon
     path = f"/add_diagnostic/{diagnostic_id}"
     csrf = token(editor, path)
     form = editor.get(path)
-    assert "Трещина, скол; стык" in form.text and 'name="well2_1"' in form.text
+    scheme = scheme_from_html(form.text)
+    assert scheme["defects"][0]["description"] == "Трещина, скол; стык"
+    assert scheme["spans"][1]["end"] == 3
     with db.transaction() as cursor:
         cursor.execute("SELECT id, stored_name FROM diagnostic_attachments WHERE diagnostic_id=%s", (diagnostic_id,))
         file = cursor.fetchone()
@@ -185,3 +187,46 @@ def test_pdf_report_contains_russian_text_and_appendix(installed, diagnostic_for
     reader = PdfReader(BytesIO(report.data))
     assert len(reader.pages) >= 2
     assert "Иркутск" in reader.pages[0].extract_text()
+
+
+def test_save_and_update_branch_scheme(installed, diagnostic_form_data, branch_scheme):
+    app, db = installed
+    editor = login(app, "editor")
+    diagnostic_id = new_diagnostic(editor, diagnostic_form_data, scheme=json.dumps(branch_scheme))
+    path = f"/add_diagnostic/{diagnostic_id}"
+    assert scheme_from_html(editor.get(path).text) == branch_scheme
+    first_graph = editor.get(f"/diagnostic/{diagnostic_id}/graph.png")
+    assert first_graph.status_code == 200 and first_graph.data.startswith(b"\x89PNG")
+    detail = editor.get(f"/diagnostic_page/{diagnostic_id}").text
+    assert "КК1 → Колодец у дома, 3.2 м от КК1" in detail
+
+    branch_scheme["wells"][2].update(x=950, name="Колодец у въезда")
+    branch_scheme["spans"][1]["flow"] = "по течению"
+    csrf = token(editor, path)
+    data = diagnostic_form_data | {"version": "1", "csrf_token": csrf, "scheme": json.dumps(branch_scheme)}
+    response = editor.post(path, data=data | {"scheme_problem_1": ""})
+    assert response.status_code == 400
+    assert scheme_from_html(response.text)["wells"] == branch_scheme["wells"]
+    assert editor.post(path, data=data).status_code == 303
+    assert scheme_from_html(editor.get(path).text) == branch_scheme
+    assert editor.get(f"/diagnostic/{diagnostic_id}/graph.png").data != first_graph.data
+    with db.transaction() as cursor:
+        cursor.execute("SELECT scheme, distance FROM diagnostics WHERE id = %s", (diagnostic_id,))
+        row = cursor.fetchone()
+        assert row["scheme"] == branch_scheme and str(row["distance"]) == "32.500"
+    assert "Колодец у въезда" in editor.get("/annual_report?year=2024").text
+
+
+def test_branch_scheme_is_embedded_in_pdf(installed, diagnostic_form_data, branch_scheme):
+    pytest.importorskip("weasyprint")
+    from pypdf import PdfReader
+
+    app, _ = installed
+    editor = login(app, "editor")
+    diagnostic_id = new_diagnostic(editor, diagnostic_form_data, scheme=json.dumps(branch_scheme))
+    report = editor.get(f"/diagnostic/{diagnostic_id}/generate_pdf")
+    assert report.status_code == 200
+    pages = PdfReader(BytesIO(report.data)).pages
+    assert any("Схема" in page.extract_text() for page in pages)
+    assert any("Колодец у дома" in page.extract_text() for page in pages)
+    assert any(page.images for page in pages)

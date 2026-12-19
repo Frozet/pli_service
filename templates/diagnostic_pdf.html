@@ -1,3 +1,4 @@
+{% from "_diagnostic_summary.html" import spans_text, problems_text %}
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -75,6 +76,9 @@
             display: block;
             margin: 10px auto; /* Центрирование изображений и отступ между ними */
         }
+        .graph img { max-width: 100%; max-height: 200mm; }
+        .graph img.scheme { width: 100%; }
+        .graph h2 { break-after: avoid; }
         .img-size {
             width: 65%;
             height: auto;
@@ -134,32 +138,18 @@
     <!-- Поле для текста "Диагностика проведена:" и "Обнаружено:" -->
     <div class="diagnostic-details">
         <strong>Диагностика проведена:</strong>
-        <p>
-            {% for wells_firsts, flows, slope_between_wells, distances_between_wells, wells_seconds in wells_details %}
-                {% if not loop.first %}, {% endif %}
-                из <span class="highlight">{{ diagnostic['type'] }}</span> <span class="highlight">{{ wells_firsts }}</span> {{ flows }}, уклон {{ slope_between_wells }}, на расстояние {{ distances_between_wells | metres }} м до <span class="highlight"> {{ diagnostic['type'] }}</span> <span class="highlight">{{ wells_seconds }}</span>
-            {% endfor %}
-        </p>
+        <p>{{ spans_text(diagnostic.type, wells_details, scheme_summary) }}</p>
     </div>
 
     <div class="problem-details">
         <strong>Обнаружено:</strong>
-        <p>
-            {% if problem_details %}
-                {% for problem, distance in problem_details %}
-                    {% if not loop.first %}, {% endif %}
-                    {{ problem }} на расстоянии {{ distance | metres }} м
-                {% endfor %}
-            {% else %}
-                Проблем не обнаружено
-            {% endif %}
-        </p>
+        <p>{{ problems_text(problem_details, scheme_summary) }}</p>
     </div>
 
     <!-- Блок для графика -->
     <div class="graph">
-        <h2>График</h2>
-        <img src="{{ plot_image }}" alt="График диагностики">
+        <h2>{{ "Схема" if scheme_summary else "График" }}</h2>
+        <img{% if scheme_summary %} class="scheme"{% endif %} src="{{ plot_image }}" alt="График диагностики">
     </div>
     <!-- Блок для фотографий -->
     {% if photos_paths %}

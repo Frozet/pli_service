@@ -24,6 +24,8 @@ from db_requests import (
     visible_area,
 )
 from diagnostic_data import FLOWS, MAX_DEFECTS, MAX_SPANS, SLOPES, DiagnosticInput, FormError, positive_int
+from diagnostic_scheme import HEIGHT, MAX_WELLS, WIDTH, legacy_scheme, read_scheme, scheme_summary
+from graph_generate import STYLES
 from pdf_report import generate_report, render_diagnostic_graph
 from security import EDITORS, access
 
@@ -149,6 +151,8 @@ def annual_report():
         diagnostic["date"] = display_date(diagnostic)
         diagnostic["problems"] = diagnostic.pop("defects")
         diagnostic["count_of_well"] = diagnostic.pop("spans")
+        scheme = diagnostic.pop("scheme")
+        diagnostic["scheme_summary"] = scheme_summary(scheme) if scheme else None
     return render_template("annual_report.html", diagnostics=diagnostics, year=year)
 
 
@@ -189,28 +193,27 @@ def diagnostic_form(diagnostic_id, *, posted=False):
         coords = f'{row["latitude"]},{row["longitude"]}'
     values = dict(row)
     values.update(name=row.get("short_title", ""), date=row.get("survey_date") or "", coordinates=coords)
-    spans = details.get("wells_details", ())
-    defects = details.get("problem_details", ())
+    scheme = row.get("scheme") or legacy_scheme(
+        row.get("type"), details.get("wells_details", ()), details.get("problem_details", ()),
+    )
     removed = []
     if posted:
         values.update(request.form)
-        spans = form_blocks(("well", "flow", "slope", "span", "well2"), MAX_SPANS)
-        defects = form_blocks(("problem", "problemDistance"), MAX_DEFECTS)
+        if "scheme" in request.form:
+            try:
+                scheme = read_scheme(request.form)
+            except FormError:
+                pass
         removed = request.form.getlist("remove_attachment")
+    editor = {
+        "scheme": scheme, "width": WIDTH, "height": HEIGHT,
+        "maxWells": MAX_WELLS, "maxSpans": MAX_SPANS, "maxDefects": MAX_DEFECTS,
+        "qualities": [(slope, STYLES[slope][0]) for slope in SLOPES], "flows": FLOWS,
+    }
     return render_template(
-        "add_panel.html", **details, values=values, diagnostic_id=diagnostic_id, spans=spans, defects=defects,
-        areas=areas, flows=FLOWS, slopes=SLOPES, removed=removed, max_spans=MAX_SPANS, max_defects=MAX_DEFECTS,
+        "add_panel.html", **details, values=values, diagnostic_id=diagnostic_id, areas=areas,
+        editor=editor, removed=removed,
     )
-
-
-def form_blocks(prefixes, limit):
-    prefix = prefixes[0] + "_"
-    ids = sorted({
-        int(key.removeprefix(prefix)) for key in request.form
-        if key.startswith(prefix) and key.removeprefix(prefix).isascii()
-        and key.removeprefix(prefix).isdecimal() and len(key.removeprefix(prefix)) <= 6
-    })[:limit]
-    return [tuple(request.form.get(f"{field}_{index}", "") for field in prefixes) for index in ids]
 
 
 def save_from_form(diagnostic_id):

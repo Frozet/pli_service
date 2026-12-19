@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_diagnostic_summary.html" import spans_text, problems_text %}
 
     {% block title %}Диагностика {{ diagnostic['short_title'] }}{% endblock %}
 
@@ -24,6 +25,8 @@
         flex-direction: column;
         align-items: center;
       }
+
+      .graph-wide { flex: 0 0 100%; margin: 0; }
 
       .btn-back, .btn-secondary, .btn-danger {
         margin-bottom: 20px;
@@ -82,22 +85,8 @@
               <li><strong>Диаметр:</strong> {{ diagnostic['diameter'] }} мм</li>
               <li><strong>Материал:</strong> {{ diagnostic['material'] }}</li>
               <li><strong>Дистанция:</strong> {{ diagnostic.distance | metres }} м</li>
-              <li><strong>Диагностика проведена:</strong>
-                {% for wells_firsts, flows, slope_between_wells, distances_between_wells, wells_seconds in wells_details %}
-                  {% if not loop.first %}, {% endif %}
-                  из {{ diagnostic['type'] }} {{ wells_firsts }} {{ flows }}, уклон {{ slope_between_wells }}, на расстояние {{ distances_between_wells | metres }} м до {{ diagnostic['type'] }} {{ wells_seconds }}
-                {% endfor %}
-              </li>
-              <li><strong>Обнаружено:</strong>
-                {% if problem_details %}
-                  {% for problem, distance in problem_details %}
-                    {% if not loop.first %}, {% endif %}
-                    {{ problem }} на расстоянии {{ distance | metres }} м
-                  {% endfor %}
-                {% else %}
-                  Проблем не обнаружено
-                {% endif %}
-              </li>
+              <li><strong>Диагностика проведена:</strong> {{ spans_text(diagnostic.type, wells_details, scheme_summary) }}</li>
+              <li><strong>Обнаружено:</strong> {{ problems_text(problem_details, scheme_summary) }}</li>
               <li><strong>Автор:</strong> {{ diagnostic['author'] }}</li>
             </ul>
             {% for file in attachments %}
@@ -110,8 +99,8 @@
             {% endfor %}
           </div>
           <!-- Правая часть: График диагностики -->
-          <div class="graph">
-            <h2>График</h2>
+          <div class="graph{% if scheme_summary %} graph-wide{% endif %}">
+            <h2>{{ "Схема" if scheme_summary else "График" }}</h2>
             <img class="img-fluid" src="{{ url_for('diagnostics.diagnostic_graph', diagnostic_id=diagnostic.id, v=diagnostic.version) }}" alt="График диагностики">
           </div>
         </div>
