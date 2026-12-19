@@ -1,10 +1,11 @@
 {% extends "base.html" %}
-{% from "_diagnostic_fields.html" import span, defect, named_select %}
+{% from "_diagnostic_fields.html" import named_select %}
 {% block title %}{{ 'Изменение диагностики' if diagnostic_id else 'Добавление диагностики' }}{% endblock %}
-{% block script %}{% include "_map_sdk.html" %}{% endblock %}
+{% block script %}
+  {% include "_map_sdk.html" %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='diagnostic-scheme.css') }}">
+{% endblock %}
 {% block content %}
-  {% set flow_choices = {flows[0]: '↑ Против течения', flows[1]: '↓ По течению'} %}
-  {% set slope_choices = {slopes[0]: 'Отличный', slopes[1]: 'В норме', slopes[2]: 'В горизонте', slopes[3]: 'В контруклоне'} %}
   <h1>{{ 'Изменение диагностики' if diagnostic_id else 'Новая диагностика' }}</h1>
   <form method="post" action="{{ url_for('diagnostics.add_diagnostic', diagnostic_id=diagnostic_id, _method='GET') }}" enctype="multipart/form-data" id="diagnostic-form" class="row g-4">
     {% include "_csrf.html" %}
@@ -35,11 +36,11 @@
         </div>
       {% endif %}
       {% for field, label, kind in [('name', 'Название', 'text'), ('address', 'Адрес', 'text'),
-          ('date', 'Дата обследования', 'date'), ('diameter', 'Диаметр, мм', 'number'), ('distance', 'Расстояние, м', 'number')] %}
+          ('date', 'Дата обследования', 'date'), ('diameter', 'Диаметр, мм', 'number'), ('distance', 'Сумма длин пролётов, м', 'number')] %}
         <div>
           <label class="form-label" for="{{ field }}">{{ label }}</label>
           <input class="form-control" type="{{ kind }}" id="{{ field }}" name="{{ field }}" value="{{ values.get(field) if values.get(field) is not none else '' }}"
-                 {% if kind == 'text' %}maxlength="255"{% elif field == 'distance' %}min="0.001" step="0.001" max="1000000"{% elif kind == 'number' %}min="1" step="1"{% endif %} required>
+                 {% if kind == 'text' %}maxlength="255"{% elif field == 'distance' %}min="0" step="0.001" max="1000000" readonly{% elif kind == 'number' %}min="1" step="1"{% endif %} required>
         </div>
       {% endfor %}
       <div>
@@ -57,22 +58,39 @@
       <div>{{ named_select('material', 'Материал', {
         'Пластик': 'Пластик', 'Бетон': 'Бетон', 'Кирпичная кладка': 'Кирпичная кладка', 'Керамика': 'Керамика',
         'Сталь': 'Сталь', 'Чугун': 'Чугун'}, values.material) }}</div>
-      <section data-repeater data-limit="{{ max_spans }}" data-minimum="1">
-        <h2 class="h4">Пролёты</h2>
-        <div data-blocks>
-          {% for item in spans or [('', '', '', '', '')] %}{{ span(loop.index0, item, flow_choices, slope_choices) }}{% endfor %}
+    </div>
+    <div class="col-lg-5">
+      <label class="form-label" for="coordinates">Координаты (широта, долгота)</label>
+      <input class="form-control mb-2" id="coordinates" name="coordinates" placeholder="52.27,104.31" value="{{ values.coordinates }}" required>
+      {% if yandex_api_key %}
+        <div id="map" class="ratio ratio-1x1" data-marker="{{ url_for('static', filename='assets/mark1.png') }}"></div>
+      {% endif %}
+    </div>
+    <section class="col-12" id="scheme-editor" aria-labelledby="scheme-title">
+      <h2 class="h4" id="scheme-title">Схема диагностики</h2>
+      <p class="text-body-secondary">
+        Щёлкните по полю, чтобы добавить колодец. Перетащите его, чтобы переместить.
+        Нажмите на колодец, чтобы открыть меню, или на его название, чтобы переименовать.
+        Щелчок по пролёту открывает выбор качества, а по стрелке меняет направление течения.
+      </p>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+        <button type="button" class="btn btn-outline-primary" id="scheme-add-defect">Добавить проблему</button>
+        <button type="button" class="btn btn-outline-secondary" id="scheme-cancel" hidden>Отменить действие</button>
+        <span id="scheme-status" aria-live="polite"></span>
+      </div>
+      <div class="scheme-scroll">
+        <div class="scheme-board" id="scheme-board">
+          <svg id="scheme-field" viewBox="0 0 {{ editor.width }} {{ editor.height }}" aria-label="Поле диагностики"></svg>
+          <div id="scheme-controls" class="scheme-controls"></div>
+          <div id="scheme-menu" class="scheme-menu" hidden></div>
         </div>
-        <template>{{ span('__INDEX__', ('', '', '', '', ''), flow_choices, slope_choices) }}</template>
-        <button type="button" class="btn btn-outline-primary" data-add>Добавить пролёт</button>
-      </section>
-      <section data-repeater data-limit="{{ max_defects }}" data-minimum="0">
-        <h2 class="h4">Дефекты</h2>
-        <div data-blocks>
-          {% for item in defects %}{{ defect(loop.index0, item) }}{% endfor %}
-        </div>
-        <template>{{ defect('__INDEX__', ('', '')) }}</template>
-        <button type="button" class="btn btn-outline-primary" data-add>Добавить дефект</button>
-      </section>
+      </div>
+      <div id="scheme-defects"></div>
+      <input type="hidden" name="scheme" id="scheme-data">
+      <script type="application/json" id="scheme-config">{{ editor | tojson }}</script>
+      <noscript><p class="alert alert-warning">Включите JavaScript, чтобы редактировать схему.</p></noscript>
+    </section>
+    <div class="col-12 vstack gap-3">
       <section>
         <h2 class="h4">Вложения</h2>
         {% if attachments %}
@@ -91,15 +109,9 @@
         <label class="form-label" for="slope_graph">Графики уклона (PDF)</label>
         <input type="file" class="form-control" id="slope_graph" name="slope_graph" accept="application/pdf" multiple>
       </section>
-      <button class="btn btn-primary align-self-start" type="submit">Сохранить</button>
-    </div>
-    <div class="col-lg-5">
-      <label class="form-label" for="coordinates">Координаты (широта, долгота)</label>
-      <input class="form-control mb-2" id="coordinates" name="coordinates" placeholder="52.27,104.31" value="{{ values.coordinates }}" required>
-      {% if yandex_api_key %}
-        <div id="map" class="ratio ratio-1x1" data-marker="{{ url_for('static', filename='assets/mark1.png') }}"></div>
-      {% endif %}
+      <button class="btn btn-primary align-self-start" type="submit" id="diagnostic-save" disabled>Сохранить</button>
     </div>
   </form>
 {% endblock %}
-{% block script_second %}<script src="{{ url_for('static', filename='diagnostic-form.js') }}"></script>{% endblock %}
+{% block script_second %}<script src="{{ url_for('static', filename='diagnostic-form.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='diagnostic-scheme.js') }}"></script>{% endblock %}

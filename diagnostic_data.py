@@ -88,34 +88,17 @@ class DiagnosticInput:
     areaid: int
     spans: tuple[Span, ...]
     defects: tuple[Defect, ...]
+    scheme: dict | None = None
 
     @classmethod
     def from_form(cls, form):
-        spans = []
-        groups = ("well", "flow", "slope", "span", "well2")
-        for index in field_indices(form, groups, MAX_SPANS):
-            first, flow, slope, length, last = (
-                required(form, f"{group}_{index}", f"Пролёт {index + 1}") for group in groups
-            )
-            if flow not in FLOWS or slope not in SLOPES:
-                raise FormError(f"Проверьте направление течения и уклон пролёта {index + 1}.")
-            spans.append(Span(first, flow, slope, metres(length, "Пролёт", Decimal("0.001")), last))
+        scheme = None
+        if "scheme" in form:
+            from diagnostic_scheme import parse_scheme
 
-        distance = metres(form.get("distance"), "Расстояние", Decimal("0.001"))
-        if not spans or sum(span.length for span in spans) != distance:
-            raise FormError("Сумма длин пролётов должна совпадать с расстоянием диагностики.")
-
-        defects = []
-        for index in field_indices(form, ("problem", "problemDistance"), MAX_DEFECTS):
-            description = form.get(f"problem_{index}", "").strip()
-            raw_distance = form.get(f"problemDistance_{index}", "").strip()
-            if not description and not raw_distance:
-                continue
-            description = required(form, f"problem_{index}", f"Описание дефекта {index + 1}", 2000)
-            defect_distance = metres(raw_distance, f"Расстояние до дефекта {index + 1}")
-            if defect_distance > distance:
-                raise FormError(f"Дефект {index + 1} находится за пределами диагностики.")
-            defects.append(Defect(description, defect_distance))
+            scheme, spans, defects, distance = parse_scheme(form)
+        else:
+            spans, defects, distance = read_linear_form(form)
 
         latitude, longitude = coordinate_pair(form.get("coordinates"))
         return cls(
@@ -132,7 +115,38 @@ class DiagnosticInput:
             areaid=positive_int(form.get("areaid"), "Участок"),
             spans=tuple(spans),
             defects=tuple(defects),
+            scheme=scheme,
         )
+
+
+def read_linear_form(form):
+    spans = []
+    groups = ("well", "flow", "slope", "span", "well2")
+    for index in field_indices(form, groups, MAX_SPANS):
+        first, flow, slope, length, last = (
+            required(form, f"{group}_{index}", f"Пролёт {index + 1}") for group in groups
+        )
+        if flow not in FLOWS or slope not in SLOPES:
+            raise FormError(f"Проверьте направление течения и уклон пролёта {index + 1}.")
+        spans.append(Span(first, flow, slope, metres(length, "Пролёт", Decimal("0.001")), last))
+
+    distance = metres(form.get("distance"), "Расстояние", Decimal("0.001"))
+    if not spans or sum(span.length for span in spans) != distance:
+        raise FormError("Сумма длин пролётов должна совпадать с расстоянием диагностики.")
+
+    defects = []
+    for index in field_indices(form, ("problem", "problemDistance"), MAX_DEFECTS):
+        description = form.get(f"problem_{index}", "").strip()
+        raw_distance = form.get(f"problemDistance_{index}", "").strip()
+        if not description and not raw_distance:
+            continue
+        description = required(form, f"problem_{index}", f"Описание дефекта {index + 1}", 2000)
+        defect_distance = metres(raw_distance, f"Расстояние до дефекта {index + 1}")
+        if defect_distance > distance:
+            raise FormError(f"Дефект {index + 1} находится за пределами диагностики.")
+        defects.append(Defect(description, defect_distance))
+
+    return spans, defects, distance
 
 
 def field_indices(form, prefixes, limit):

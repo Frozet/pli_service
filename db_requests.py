@@ -3,8 +3,10 @@ from datetime import date
 from decimal import Decimal
 
 from psycopg2 import sql
+from psycopg2.extras import Json
 
 from diagnostic_data import MAX_DEFECTS, MAX_SPANS, Defect, FormError, Span, parse_date, positive_int
+from diagnostic_scheme import scheme_summary
 
 SORT_COLUMNS = {
     "short_title": "short_title", "date": "survey_date", "diagnostic_type": "diagnostic_type",
@@ -122,7 +124,7 @@ def get_diagnostic(cursor, diagnostic_id, scope=None, *, lock=None):
 
 def get_graph_data(cursor, diagnostic_id, scope):
     query = """
-        SELECT d.type,
+        SELECT d.type, d.scheme,
                ARRAY(SELECT json_build_array(s.first_well, s.flow, s.slope, s.length::text, s.last_well)
                      FROM diagnostic_spans s WHERE s.diagnostic_id=d.id ORDER BY s.position LIMIT %s) AS spans,
                ARRAY(SELECT json_build_array(f.description, f.distance::text)
@@ -139,7 +141,7 @@ def get_graph_data(cursor, diagnostic_id, scope):
         return None
     spans = tuple(Span(first, flow, slope, Decimal(length), last) for first, flow, slope, length, last in row["spans"])
     defects = tuple(Defect(description, Decimal(distance)) for description, distance in row["defects"])
-    return row["type"], spans, defects
+    return row["type"], spans, defects, row["scheme"]
 
 
 def get_spans(cursor, diagnostic_id):
@@ -185,6 +187,7 @@ def diagnostic_details(cursor, diagnostic):
         "format_date": display_date(diagnostic),
         "wells_details": spans,
         "problem_details": defects,
+        "scheme_summary": scheme_summary(diagnostic["scheme"]) if diagnostic.get("scheme") else None,
         "attachments": get_attachments(cursor, diagnostic_id),
         "migration_issues": issues,
     }
@@ -198,9 +201,10 @@ def save_diagnostic(cursor, data, author, diagnostic_id=None):
     values = (
         data.short_title, data.address, data.diagnostic_type, data.survey_date, data.latitude, data.longitude,
         data.pipe_type, data.diameter, data.material, data.distance, data.areaid, author,
+        Json(data.scheme) if data.scheme is not None else None,
     )
     fields = """short_title, address, diagnostic_type, survey_date, latitude, longitude,
-                type, diameter, material, distance, areaid, author"""
+                type, diameter, material, distance, areaid, author, scheme"""
     placeholders = ", ".join(["%s"] * len(values))
     if diagnostic_id is None:
         cursor.execute(f"INSERT INTO diagnostics ({fields}) VALUES ({placeholders}) RETURNING id", values)
@@ -245,7 +249,7 @@ def map_diagnostics(cursor, scope):
 
 def diagnostics_for_year(cursor, year, scope):
     query = """
-        SELECT d.survey_date, d.short_title, d.address, d.diagnostic_type, d.diameter, d.material, d.type,
+        SELECT d.survey_date, d.short_title, d.address, d.diagnostic_type, d.diameter, d.material, d.type, d.scheme,
             ARRAY(SELECT json_build_array(s.first_well, s.flow, s.slope, s.length::text, s.last_well)
                   FROM diagnostic_spans s WHERE s.diagnostic_id = d.id ORDER BY s.position) AS spans,
             ARRAY(SELECT json_build_array(f.description, f.distance::text)

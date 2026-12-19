@@ -10,7 +10,7 @@ from pypdf.errors import PdfReadError
 
 from attachments import read_pdf, validate_image
 from diagnostic_data import MAX_DEFECTS, MAX_SPANS
-from graph_generate import generate_diagnostic_plot
+from graph_generate import generate_diagnostic_plot, generate_scheme_plot
 
 logger = logging.getLogger(__name__)
 BROKEN_FILE_ERRORS = (OSError, ValueError, PdfReadError, RecursionError)
@@ -21,10 +21,15 @@ def data_uri(data, media_type):
 
 
 def graph_for(details):
-    return render_diagnostic_graph(details["diagnostic"]["type"], details["wells_details"], details["problem_details"])
+    return render_diagnostic_graph(
+        details["diagnostic"]["type"], details["wells_details"], details["problem_details"],
+        details["diagnostic"].get("scheme"),
+    )
 
 
-def render_diagnostic_graph(pipe_type, spans, defects):
+def render_diagnostic_graph(pipe_type, spans, defects, scheme=None):
+    if scheme is not None:
+        return generate_scheme_plot(scheme)
     return generate_diagnostic_plot(
         pipe_type, spans[:MAX_SPANS], tuple(item.distance for item in defects[:MAX_DEFECTS]),
         truncated=len(spans) > MAX_SPANS or len(defects) > MAX_DEFECTS,

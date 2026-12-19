@@ -20,7 +20,7 @@ from seed import seed_diagnostics
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC_STATIC_EXTENSIONS = {".css", ".js", ".png", ".ico", ".svg", ".woff", ".woff2", ".map"}
-SCHEMA_VERSION = "002_structured_diagnostics"
+SCHEMA_VERSION = "003_diagnostic_scheme"
 
 
 def create_app(config=None):
